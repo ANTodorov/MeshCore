@@ -35,6 +35,9 @@ bool GxEPDDisplay::begin() {
 #endif
   display.init(115200, true, 2, false);
   display.setRotation(DISPLAY_ROTATION);
+#ifdef GXEPD_UTF8_FONTS
+  u8f.begin(display);
+#endif
   setTextSize(1);  // Default to size 1
   display.setPartialWindow(0, 0, display.width(), display.height());
 
@@ -95,6 +98,12 @@ void GxEPDDisplay::setTextSize(int sz) {
       display.setFont(&FreeSans9pt7b);
       break;
   }
+#ifdef GXEPD_UTF8_FONTS
+  // u8g2 only provides Cyrillic glyphs in fixed-size fonts; 10x20 is the largest,
+  // close in cap-height to FreeSans9pt at this panel resolution
+  u8f.setFont(u8g2_font_10x20_t_cyrillic);
+  u8f.setFontMode(1);   // must follow setFont(): setFont() resets to solid mode, which paints glyph background boxes in bg_color (black)
+#endif
 }
 
 void GxEPDDisplay::setColor(ColorVal c) {
@@ -110,8 +119,41 @@ void GxEPDDisplay::setCursor(int x, int y) {
 
 void GxEPDDisplay::print(const char* str) {
   display_crc.update<char>(str, strlen(str));
+#ifdef GXEPD_UTF8_FONTS
+  if (hasNonASCII(str)) {
+    printUTF8(str);
+    return;
+  }
+#endif
   display.print(str);
 }
+
+#ifdef GXEPD_UTF8_FONTS
+void GxEPDDisplay::printUTF8(const char* str) {
+  u8f.setForegroundColor(_curr_color);
+  u8f.setCursor(display.getCursorX(), display.getCursorY());
+  int16_t line_height = u8f.getFontAscent() - u8f.getFontDescent() + 2;
+  char glyph[5];
+  for (const char* p = str; *p; ) {
+    if (*p == '\n') {
+      u8f.setCursor(0, u8f.getCursorY() + line_height);
+      p++;
+      continue;
+    }
+    int n = 1;
+    while (n < 4 && (p[n] & 0xC0) == 0x80) n++;  // include UTF-8 continuation bytes
+    memcpy(glyph, p, n);
+    glyph[n] = 0;
+    // wrap to next line at right edge, same as Adafruit GFX does for ASCII
+    if (u8f.getCursorX() + u8f.getUTF8Width(glyph) > display.width()) {
+      u8f.setCursor(0, u8f.getCursorY() + line_height);
+    }
+    u8f.print(glyph);
+    p += n;
+  }
+  display.setCursor(u8f.getCursorX(), u8f.getCursorY());
+}
+#endif
 
 void GxEPDDisplay::fillRect(int x, int y, int w, int h) {
   display_crc.update<int>(x);
@@ -171,6 +213,11 @@ void GxEPDDisplay::drawXbm(int x, int y, const uint8_t* bits, int w, int h) {
 }
 
 uint16_t GxEPDDisplay::getTextWidth(const char* str) {
+#ifdef GXEPD_UTF8_FONTS
+  if (hasNonASCII(str)) {
+    return ceil((u8f.getUTF8Width(str) + 1) / scale_x);
+  }
+#endif
   int16_t x1, y1;
   uint16_t w, h;
   display.getTextBounds(str, 0, 0, &x1, &y1, &w, &h);
