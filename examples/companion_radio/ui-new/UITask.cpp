@@ -470,7 +470,7 @@ class MsgPreviewScreen : public UIScreen {
   struct MsgEntry {
     uint32_t timestamp;
     char origin[62];
-    char msg[78];
+    char msg[MAX_PACKET_PAYLOAD];   // hold a full-length message, eg. UTF-8 Cyrillic at 2 bytes/char
   };
   #define MAX_UNREAD_MSGS   32
   int num_unread;
