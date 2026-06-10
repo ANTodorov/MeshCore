@@ -14,6 +14,10 @@
 #include <Fonts/FreeSans18pt7b.h>
 #include <CRC32.h>
 
+#ifdef GXEPD_UTF8_FONTS
+  #include <U8g2_for_Adafruit_GFX.h>
+#endif
+
 #include "DisplayDriver.h"
 
 class GxEPDDisplay : public DisplayDriver {
@@ -37,6 +41,17 @@ class GxEPDDisplay : public DisplayDriver {
   CRC32 display_crc;
   int last_display_crc_value = 0;
 
+#ifdef GXEPD_UTF8_FONTS
+  U8G2_FOR_ADAFRUIT_GFX u8f;   // UTF-8 capable renderer (Cyrillic etc) for non-ASCII text
+  static bool hasNonASCII(const char* str) {
+    for (const char* p = str; *p; p++) {
+      if ((unsigned char)*p >= 0x80) return true;
+    }
+    return false;
+  }
+  void printUTF8(const char* str);
+#endif
+
 public:
 #if defined(EINK_DISPLAY_MODEL)
   GxEPDDisplay() : DisplayDriver(128, 128), display(EINK_DISPLAY_MODEL(PIN_DISPLAY_CS, PIN_DISPLAY_DC, PIN_DISPLAY_RST, PIN_DISPLAY_BUSY)) {}
@@ -48,6 +63,9 @@ public:
 
   bool isOn() override { return _isOn; }
   bool isEink() override { return true; }
+#ifdef GXEPD_UTF8_FONTS
+  bool supportsUTF8() override { return true; }
+#endif
   void turnOn() override;
   void turnOff() override;
   void clear() override;
